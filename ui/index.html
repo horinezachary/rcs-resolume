@@ -1,0 +1,539 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html, body { height: 100%; overflow: hidden; }
+      main { height: 100%; display: flex; flex-direction: column; padding: 14px 24px 16px; gap: 10px; box-sizing: border-box; }
+      header { display: flex; align-items: center; gap: 14px; min-height: 48px; }
+      h1 { margin: 0; font-size: 26px; font-weight: 700; white-space: nowrap; }
+      .note { margin: 0; color: var(--rcs-muted); font-size: 14px; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+      .grow { flex: 1; }
+      .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+      .empty p { margin: 0; color: var(--rcs-muted); font-size: 17px; max-width: 900px; line-height: 1.5; }
+      .label { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--rcs-muted); }
+      .ok { --sev: var(--rcs-ok); } .warning { --sev: var(--rcs-warn); } .critical { --sev: var(--rcs-error); } .unknown { --sev: var(--rcs-muted); }
+      .pill { height: 30px; padding: 0 12px; border-radius: 15px; font: 700 13.5px var(--rcs-font); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; max-width: 560px; overflow: hidden;
+        color: var(--sev); background: color-mix(in srgb, var(--sev) 12%, transparent); border: 1px solid color-mix(in srgb, var(--sev) 40%, transparent); }
+      .dot { display: inline-block; width: 9px; height: 9px; border-radius: 5px; background: var(--sev); flex: none; }
+      .tabs { display: flex; gap: 8px; }
+      .tabs button, .nav { height: 44px; padding: 0 16px; border-radius: 10px; font: 600 15px var(--rcs-font); color: var(--rcs-text); background: var(--rcs-surface);
+        border: 1px solid var(--rcs-border); cursor: pointer; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+      .tabs button[aria-pressed=true] { border-color: var(--rcs-accent); color: var(--rcs-accent); }
+      .nav:disabled { opacity: 0.35; cursor: default; }
+      .nav.danger { color: var(--rcs-error); }
+      .nav.armed, .tabs button.armed { background: #3A2A0E; border-color: var(--rcs-accent); color: #FFE2B0; }
+      :root { --live: #E5484D; --warn: #F5A524; }
+
+      /* clips: layers as rows (top layer first, as in Resolume), columns across */
+      .grid { flex: 1; min-height: 0; display: grid; gap: 6px; align-content: start; grid-template-columns: 150px repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: 34px repeat(var(--rows), minmax(0, 1fr)); }
+      .colh { border-radius: 8px; border: 1px solid var(--rcs-border); background: var(--rcs-surface); color: var(--rcs-text); font: 700 13px var(--rcs-font); padding: 0 8px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; text-align: left; }
+      .colh.live { background: color-mix(in srgb, var(--live) 70%, #000); border-color: var(--live); color: #fff; }
+      .colh.part { border-color: var(--live); }
+      .colh:disabled { cursor: default; color: var(--rcs-muted); }
+      .lh { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; padding: 0 4px; }
+      .lh .n { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .lh .d { display: flex; gap: 6px; align-items: center; font: 12px var(--rcs-mono); color: var(--rcs-muted); }
+      .badge { font: 700 10.5px var(--rcs-font); letter-spacing: 0.06em; padding: 2px 6px; border-radius: 5px; border: 1px solid currentColor; white-space: nowrap; }
+      .badge.byp { color: var(--warn); } .badge.solo { color: var(--rcs-accent); }
+      .cell { position: relative; border-radius: 8px; border: 1px solid var(--rcs-border); background: #0B0C0E; overflow: hidden; cursor: pointer; min-width: 0; min-height: 0; padding: 0; color: #fff; font: inherit; }
+      .cell.none { background: transparent; border-style: dashed; cursor: default; opacity: 0.45; }
+      .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .cell .cn { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 4px; font: 600 12px var(--rcs-font); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        background: linear-gradient(transparent, rgba(0,0,0,0.85)); }
+      .cell.live { border: 3px solid var(--live); }
+      .cell.pre { border: 2px dashed var(--rcs-accent); }
+      .cell .tl { position: absolute; top: 3px; right: 3px; font: 700 12px var(--rcs-mono); background: rgba(0,0,0,0.75); padding: 1px 5px; border-radius: 4px; }
+      .cell .tl.warn { color: var(--warn); }
+      .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--live); }
+      .cell.armed { border: 3px solid var(--rcs-accent); }
+      .cell.armed::after { content: 'TAP AGAIN'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(58,42,14,0.82); color: #FFE2B0; font: 800 13px var(--rcs-font); letter-spacing: 0.08em; }
+      .cell.lyoff img { opacity: 0.35; }
+
+      /* now playing: a card per layer that plays, its time left large */
+      .now { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 12px; }
+      .card { border: 1px solid var(--rcs-border); border-radius: 14px; background: var(--rcs-surface); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; overflow: hidden; }
+      .card .top { display: flex; gap: 12px; min-height: 0; flex: 1; }
+      .card .pic { position: relative; flex: none; height: 100%; max-height: 150px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #0B0C0E; }
+      .card .pic img { width: 100%; height: 100%; object-fit: cover; }
+      .card .txt { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+      .card .ln { font-size: 13px; color: var(--rcs-muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .card .cn { font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .card .left { font: 800 64px/1 var(--rcs-mono); letter-spacing: -0.02em; }
+      .card .left.warn { color: var(--warn); }
+      .card .el { font: 13px var(--rcs-mono); color: var(--rcs-muted); }
+      .track { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--rcs-text) 12%, transparent); overflow: hidden; flex: none; }
+      .track .bar { height: 100%; border-radius: 4px; }
+      .idle { color: var(--rcs-muted); font-size: 14px; }
+
+      /* layers */
+      .lys { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 340px; gap: 18px; }
+      .lylist { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: hidden; }
+      .ly { display: grid; grid-template-columns: 200px minmax(0, 1fr) 150px 150px auto; gap: 14px; align-items: center; border: 1px solid var(--rcs-border); border-radius: 10px;
+        background: var(--rcs-surface); padding: 6px 12px; min-height: 52px; box-sizing: border-box; }
+      .ly .n { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .ly .p { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .ly .p.off { color: var(--rcs-muted); }
+      .meter { display: flex; flex-direction: column; gap: 3px; font: 12px var(--rcs-mono); color: var(--rcs-muted); }
+      .meter .track { height: 6px; }
+      .meter .bar { background: var(--rcs-accent); }
+      .btns { display: flex; gap: 6px; }
+      .btns .nav { height: 40px; padding: 0 12px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; }
+      .btns .nav.on.byp { background: color-mix(in srgb, var(--warn) 30%, var(--rcs-surface)); border-color: var(--warn); }
+      .btns .nav.on.solo { background: color-mix(in srgb, var(--rcs-accent) 30%, var(--rcs-surface)); border-color: var(--rcs-accent); }
+      .comp { border: 1px solid var(--rcs-border); border-radius: 12px; background: var(--rcs-surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+      .big { font: 800 34px var(--rcs-mono); }
+
+      /* setup */
+      .setup { flex: 1; min-height: 0; display: grid; grid-template-columns: 420px 1fr 520px; gap: 22px; }
+      .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+      .toggle { display: flex; align-items: center; gap: 14px; font-size: 16px; }
+      .list { border: 1px solid var(--rcs-border); border-radius: 12px; background: var(--rcs-surface); overflow: hidden; }
+      .item { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--rcs-border); }
+      .item:last-child { border-bottom: 0; }
+      .item .t { flex: 1; min-width: 0; }
+      .item .n { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .item .d { font: 13px var(--rcs-mono); color: var(--rcs-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+      .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #3A2A0E; border: 2px solid var(--rcs-accent); color: #FFE2B0;
+        padding: 10px 20px; border-radius: 12px; font-size: 17px; font-weight: 600; white-space: nowrap; z-index: 50; }
+
+      /* A taller screen (fullPanel, 1824×1080): more layers and columns in the grid with larger thumbnails, Now
+         playing cards in two rows with larger pictures, every layer on Layers. The 440 bar above is untouched. */
+      @media (min-height: 700px) {
+        .grid { grid-template-rows: 40px repeat(var(--rows), minmax(0, 1fr)); grid-template-columns: 180px repeat(var(--cols), minmax(0, 1fr)); gap: 8px; }
+        .cell .cn { font-size: 14px; }
+        .lh .n { font-size: 17px; }
+        .now { grid-template-columns: repeat(var(--c, 3), minmax(0, 1fr)); grid-template-rows: repeat(var(--r, 2), minmax(0, 1fr)); }
+        .card { padding: 16px 18px; gap: 10px; }
+        .card .pic { max-height: 320px; }
+        .card .left { font-size: 96px; }
+        .card .cn { font-size: 24px; }
+        .ly { min-height: 64px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1 id="title">Clips</h1>
+        <span class="pill" id="state"><span class="dot"></span><span id="stateText"></span></span>
+        <span class="note" id="sub"></span>
+        <div class="grow"></div>
+        <div class="tabs" id="deckTabs" role="group" aria-label="Deck"></div>
+        <div class="tabs" id="pager"></div>
+        <div class="tabs" id="pcTabs" role="group" aria-label="Resolume computer"></div>
+        <button class="nav danger" id="clearAll" hidden>CLEAR ALL</button>
+      </header>
+
+      <div class="empty" id="empty" hidden>
+        <p>No Resolume computer yet. Turn on the web server in Resolume (Preferences › Webserver), then add the computer by its IP address in Setup. The module only reads until you turn on Allow controls.</p>
+        <rcs-button id="emptySetup" variant="primary">Open Setup</rcs-button>
+      </div>
+      <div class="empty" id="waiting" hidden><p id="waitingText"></p></div>
+
+      <section id="view-clips" class="grid" hidden></section>
+      <section id="view-playing" class="now" hidden></section>
+      <section id="view-layers" class="lys" hidden>
+        <div class="lylist" id="lyList"></div>
+        <div class="comp" id="compCard"></div>
+      </section>
+
+      <section id="view-setup" class="setup" hidden>
+        <div class="col">
+          <span class="label">ADD A RESOLUME COMPUTER</span>
+          <rcs-field id="address" label="IP address" kind="ip" placeholder="192.168.0.20"></rcs-field>
+          <label class="toggle"><rcs-toggle id="allowControls" label="Allow controls"></rcs-toggle>Allow controls: columns, clips, clear, deck, bypass and solo</label>
+          <rcs-field id="warn" label="Time left turns amber below, seconds (0: never)" kind="number"></rcs-field>
+        </div>
+        <div class="col">
+          <span class="label" id="listHead">COMPUTERS</span>
+          <div class="list" id="pcList"></div>
+          <div><rcs-button id="reconnect" size="small">Reconnect</rcs-button></div>
+        </div>
+        <div class="col">
+          <span class="label">HOW IT WORKS</span>
+          <p class="note" style="white-space: normal">A column key or column name triggers that column at once. A clip, a layer's Clear, Bypass and Solo, and CLEAR ALL ask for a second tap within 3 seconds. Everything shown is what Resolume reports; it pushes changes as they happen.</p>
+          <p class="note" style="white-space: normal">Named saves hold the computer list, Allow controls and the amber time. Restoring one never sends anything to Resolume. The port is 8080 unless set in the web view.</p>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" hidden></div>
+
+    <rcs-dialog id="confirm">
+      <span id="confirmText"></span>
+      <div slot="buttons">
+        <rcs-button id="no">Cancel</rcs-button>
+        <rcs-button id="yes" variant="danger">OK</rcs-button>
+      </div>
+    </rcs-dialog>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const TITLES = { clips: 'Clips', playing: 'Now playing', layers: 'Layers', setup: 'Setup' };
+      const LIVE = new Set([2, 4]);
+      let s = null;
+      let onYes = null;
+      // Navigation stays in this screen: which columns and layers of the grid are shown.
+      let colPage = 0;
+      let layerTop = 0;
+      /** Where each playing clip is drawn, so a time tick updates it without a redraw. */
+      let timeEls = new Map();
+
+      function el(tag, attrs = {}, text) {
+        const e = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          if (v === true) e.setAttribute(k, '');
+          else if (v !== false && v != null) e.setAttribute(k, String(v));
+        }
+        if (text != null) e.textContent = text;
+        return e;
+      }
+      const button = (text, cls, fn, disabled) => {
+        const b = el('button', { class: 'nav ' + (cls || ''), disabled: !!disabled }, text);
+        b.onclick = (e) => { e.stopPropagation(); if (!disabled) fn(); };
+        return b;
+      };
+      function ask(text, ok, variant, fn) {
+        $('confirmText').textContent = text;
+        $('yes').textContent = ok;
+        $('yes').setAttribute('variant', variant);
+        onYes = fn;
+        $('confirm').show();
+      }
+      $('no').onclick = () => { $('confirm').close(); if (s) $('allowControls').checked = s.allowControls; };
+      $('yes').onclick = () => { $('confirm').close(); onYes?.(); };
+
+      const tall = () => window.innerHeight >= 700;
+      const clock = (ms) => {
+        const t = Math.ceil(Math.max(0, ms) / 1000);
+        const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = String(t % 60).padStart(2, '0');
+        return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+      };
+      const pct = (x) => (x == null ? '–' : Math.round(x * 100) + '%');
+      const warnAt = () => (s.warnSeconds > 0 ? s.warnSeconds * 1000 : -1);
+      const clipAt = (layer, column) => s.comp?.layers[layer - 1]?.clips[column - 1] || 0;
+      const armedIs = (cmd) => s.armed && s.armed.key === -1 && JSON.stringify(s.armed.cmd) === JSON.stringify(cmd);
+      const press = (m) => rcs.send({ type: 'press', ...m });
+
+      // ---- thumbnails: asked for as clips come into view, kept by clip and version -----------------------
+      const thumbs = new Map(); // `${pc}:${id}:${v}` → data URL
+      const asked = new Map(); // same key → time asked
+      const parts = new Map();
+      let wanted = [];
+      function thumb(layer, column, clip) {
+        const k = `${s.current}:${clip[0]}:${clip[5]}`;
+        const url = thumbs.get(k);
+        if (!url && clip[5] && !(Date.now() - (asked.get(k) ?? 0) < 8000)) {
+          asked.set(k, Date.now());
+          wanted.push([layer, column]);
+        }
+        return url;
+      }
+      function askThumbs() {
+        if (wanted.length) rcs.send({ type: 'thumbs', pc: s.current, clips: wanted.slice(0, 96) });
+        wanted = [];
+      }
+      function onThumb(m) {
+        const k = `${m.pc}:${m.id}:${m.v}`;
+        const got = parts.get(k) ?? [];
+        got[m.part] = m.data;
+        if (got.filter((x) => x != null).length < m.parts) return parts.set(k, got);
+        parts.delete(k);
+        thumbs.set(k, 'data:image/png;base64,' + got.join(''));
+        if (thumbs.size > 500) thumbs.delete(thumbs.keys().next().value);
+        for (const img of document.querySelectorAll(`img[data-k="${CSS.escape(k)}"]`)) img.src = thumbs.get(k);
+      }
+      function picture(layer, column, clip) {
+        const url = thumb(layer, column, clip);
+        const img = el('img', { alt: '', 'data-k': `${s.current}:${clip[0]}:${clip[5]}` });
+        if (url) img.src = url;
+        return img;
+      }
+
+      // ---- drawing ------------------------------------------------------------------------------------
+      function draw() {
+        if (!s) return;
+        timeEls = new Map();
+        const v = s.view;
+        const pc = s.computers.find((x) => x.id === s.current);
+        const none = !s.entries.length && v !== 'setup';
+        const wait = !none && v !== 'setup' && !s.comp;
+        $('title').textContent = TITLES[v];
+        $('state').className = 'pill ' + (!pc ? 'unknown' : pc.reachable ? 'ok' : pc.read ? 'critical' : 'unknown');
+        $('stateText').textContent = !pc ? 'No computer' : pc.reachable ? `${pc.name}${pc.product ? ' · ' + pc.product : ''}` : `${pc.name} · ${pc.lastError || 'connecting'}`;
+        $('sub').textContent = !s.allowControls ? 'Read only: turn on Allow controls in Setup' : s.comp?.tempo ? `${Math.round(s.comp.tempo * 10) / 10} BPM` : '';
+        $('empty').hidden = !none;
+        $('waiting').hidden = !wait;
+        $('waitingText').textContent = pc?.lastError ? `${pc.name} is not answering: ${pc.lastError}` : 'Reading Resolume…';
+        for (const x of ['clips', 'playing', 'layers', 'setup']) $('view-' + x).hidden = none || wait || v !== x;
+        drawTabs();
+        const ca = $('clearAll');
+        ca.hidden = none || wait || v === 'setup' || !s.allowControls;
+        const armedAll = s.armed?.cmd?.action === 'clear-all';
+        ca.className = 'nav danger' + (armedAll ? ' armed' : '');
+        ca.textContent = armedAll ? 'TAP AGAIN' : 'CLEAR ALL';
+        if (!none && !wait) ({ clips: drawClips, playing: drawPlaying, layers: drawLayers, setup: drawSetup })[v]();
+        const t = $('toast');
+        t.hidden = !s.armed?.what;
+        if (s.armed?.what) t.textContent = `Press again to send: ${s.armed.what}`;
+        askThumbs();
+      }
+
+      function drawTabs() {
+        const box = $('pcTabs');
+        box.replaceChildren();
+        box.hidden = s.view === 'setup' || s.computers.length < 2;
+        for (const x of s.computers) {
+          const b = el('button', { 'aria-pressed': String(x.id === s.current), class: x.reachable ? 'ok' : 'critical' });
+          b.append(el('span', { class: 'dot' }), x.name);
+          b.onclick = () => rcs.send({ type: 'select', id: x.id });
+          box.append(b);
+        }
+        // Decks: the one Resolume has selected is marked; tapping another selects it in Resolume.
+        const dk = $('deckTabs');
+        dk.replaceChildren();
+        const decks = s.comp?.decks ?? [];
+        dk.hidden = s.view !== 'clips' || decks.length < 2;
+        for (const d of decks) {
+          const b = el('button', { 'aria-pressed': String(d.selected) }, d.name);
+          b.onclick = () => !d.selected && press({ action: 'deck', deck: d.index });
+          dk.append(b);
+        }
+      }
+
+      function drawClips() {
+        const box = $('view-clips');
+        const c = s.comp;
+        const h = box.clientHeight || (tall() ? 960 : 330);
+        const w = box.clientWidth || 1776;
+        const rowMin = tall() ? 96 : 64;
+        const colMin = tall() ? 170 : 132;
+        const rowsFit = Math.max(1, Math.floor((h - 40) / (rowMin + 6)));
+        const colsFit = Math.max(1, Math.floor((w - 186) / (colMin + 6)));
+        const nCols = c.columns.length;
+        const pages = Math.max(1, Math.ceil(nCols / colsFit));
+        colPage = Math.min(colPage, pages - 1);
+        const cols = c.columns.slice(colPage * colsFit, colPage * colsFit + colsFit);
+        // Resolume draws the top layer first.
+        const order = [...c.layers].reverse();
+        layerTop = Math.min(layerTop, Math.max(0, order.length - rowsFit));
+        const rows = order.slice(layerTop, layerTop + rowsFit);
+        const nc = Math.max(cols.length, Math.min(colsFit, nCols));
+        box.style.setProperty('--cols', String(nc));
+        // Rows no taller than a 16:9 thumbnail as wide as a column, so a few layers on a tall screen stay pictures.
+        const head = tall() ? 40 : 34;
+        const gap = tall() ? 8 : 6;
+        const cellW = (w - (tall() ? 180 : 150) - gap * nc) / nc;
+        const rowH = Math.max(40, Math.min((h - head - gap * rows.length) / Math.max(1, rows.length), (cellW * 9) / 16));
+        box.style.gridTemplateRows = `${head}px repeat(${Math.max(1, rows.length)}, ${Math.floor(rowH)}px)`;
+        box.replaceChildren();
+
+        const pager = $('pager');
+        pager.replaceChildren();
+        pager.hidden = pages < 2 && order.length <= rowsFit;
+        if (order.length > rowsFit) {
+          pager.append(button('▲', '', () => { layerTop = Math.max(0, layerTop - rowsFit); draw(); }, layerTop === 0));
+          pager.append(button('▼', '', () => { layerTop += rowsFit; draw(); }, layerTop + rowsFit >= order.length));
+        }
+        if (pages > 1) {
+          pager.append(button('◀', '', () => { colPage--; draw(); }, colPage === 0));
+          pager.append(el('span', { class: 'note' }, `${cols[0]?.index ?? 0}–${cols.at(-1)?.index ?? 0} of ${nCols}${c.columnCount > nCols ? '+' : ''}`));
+          pager.append(button('▶', '', () => { colPage++; draw(); }, colPage >= pages - 1));
+        }
+
+        const live = new Map();
+        for (const l of c.layers) l.clips.forEach((x, i) => x && LIVE.has(x[2]) && live.set(i + 1, (live.get(i + 1) ?? 0) + 1));
+        box.append(el('div', { class: 'label', style: 'align-self: center' }, c.name.toUpperCase()));
+        for (const col of cols) {
+          const any = c.layers.some((l) => l.clips[col.index - 1]);
+          const b = el('button', { class: 'colh' + (col.connected ? ' live' : live.get(col.index) ? ' part' : ''), disabled: !any || !s.reachable, title: col.name }, col.name);
+          b.onclick = () => press({ action: 'column', column: col.index });
+          box.append(b);
+        }
+        for (const l of rows) {
+          const lh = el('div', { class: 'lh' });
+          const d = el('div', { class: 'd' }, pct(l.opacity ?? l.master));
+          if (l.bypassed) d.append(el('span', { class: 'badge byp' }, 'BYPASS'));
+          if (l.solo) d.append(el('span', { class: 'badge solo' }, 'SOLO'));
+          lh.append(el('div', { class: 'n' }, l.name), d);
+          box.append(lh);
+          for (const col of cols) {
+            const x = l.clips[col.index - 1];
+            if (!x) {
+              box.append(el('div', { class: 'cell none' }));
+              continue;
+            }
+            const cmd = { action: 'clip', layer: l.index, column: col.index };
+            const on = LIVE.has(x[2]);
+            const b = el('button', { class: 'cell' + (on ? ' live' : x[2] === 3 ? ' pre' : '') + (armedIs(cmd) ? ' armed' : '') + (l.bypassed ? ' lyoff' : ''), title: x[1] });
+            b.append(picture(l.index, col.index, x), el('span', { class: 'cn' }, x[1] || 'Clip'));
+            if (on && x[3] > 0) {
+              const tl = el('span', { class: 'tl' });
+              const bar = el('span', { class: 'bar' });
+              b.append(tl, bar);
+              timeEls.set(`${l.index}:${col.index}`, { tl, bar, cell: true });
+            }
+            b.onclick = () => press(cmd);
+            box.append(b);
+          }
+        }
+        paintTimes();
+      }
+
+      function drawPlaying() {
+        const box = $('view-playing');
+        const c = s.comp;
+        const order = [...c.layers].reverse();
+        const on = order.map((l) => ({ l, ci: l.clips.findIndex((x) => x && LIVE.has(x[2])) })).filter((x) => x.ci >= 0);
+        const off = order.filter((l) => !on.some((x) => x.l === l));
+        box.replaceChildren();
+        $('pager').hidden = true;
+        const max = tall() ? 6 : 4;
+        const shown = on.slice(0, max);
+        if (tall()) {
+          const n = Math.max(1, shown.length);
+          const cols = n <= 2 ? n : n <= 4 ? 2 : 3;
+          box.style.setProperty('--c', String(cols));
+          box.style.setProperty('--r', String(Math.ceil(n / cols)));
+        } else box.style.setProperty('--n', String(Math.max(1, shown.length)));
+        if (!on.length) {
+          box.style.setProperty('--n', '1');
+          box.append(el('div', { class: 'empty' }, ''));
+          box.firstChild.append(el('p', {}, 'Nothing is playing on this deck.'));
+        }
+        for (const { l, ci } of shown) {
+          const x = l.clips[ci];
+          const card = el('div', { class: 'card' });
+          const top = el('div', { class: 'top' });
+          const pic = el('div', { class: 'pic' });
+          pic.append(picture(l.index, ci + 1, x));
+          const txt = el('div', { class: 'txt' });
+          const left = el('div', { class: 'left' }, x[3] > 0 ? clock(x[3] - x[4]) : '–');
+          const elp = el('div', { class: 'el' }, x[3] > 0 ? `${clock(x[4])} of ${clock(x[3])}` : 'no length');
+          txt.append(el('div', { class: 'ln' }, `${l.name} · ${c.columns[ci]?.name ?? 'Column ' + (ci + 1)}${l.bypassed ? ' · BYPASSED' : ''}`), el('div', { class: 'cn' }, x[1] || 'Clip'), left, elp);
+          top.append(pic, txt);
+          const track = el('div', { class: 'track' });
+          const bar = el('div', { class: 'bar' });
+          track.append(bar);
+          card.append(top, track);
+          if (off.length && shown.at(-1)?.l === l) card.append(el('div', { class: 'idle' }, `Nothing on ${off.map((o) => o.name).join(', ')}${on.length > max ? ` · ${on.length - max} more in the web view` : ''}`));
+          box.append(card);
+          timeEls.set(`${l.index}:${ci + 1}`, { left, elp, bar });
+        }
+        paintTimes();
+      }
+
+      function drawLayers() {
+        const c = s.comp;
+        $('pager').hidden = true;
+        const list = $('lyList');
+        list.replaceChildren();
+        const order = [...c.layers].reverse();
+        const fit = Math.max(1, Math.floor(((list.clientHeight || (tall() ? 960 : 330)) + 6) / ((tall() ? 64 : 52) + 6)));
+        for (const l of order.slice(0, fit)) {
+          const ci = l.clips.findIndex((x) => x && LIVE.has(x[2]));
+          const row = el('div', { class: 'ly' });
+          row.append(el('div', { class: 'n' }, l.name));
+          row.append(el('div', { class: 'p' + (ci < 0 ? ' off' : '') }, ci < 0 ? 'Nothing playing' : `▶ ${l.clips[ci][1] || 'Clip'} · ${c.columns[ci]?.name ?? ''}`));
+          for (const [label, val] of [['Opacity', l.opacity], ['Master', l.master]]) {
+            const m = el('div', { class: 'meter' }, `${label} ${pct(val)}`);
+            const t = el('div', { class: 'track' });
+            t.append(el('div', { class: 'bar', style: `width: ${Math.round((val ?? 0) * 100)}%` }));
+            m.append(t);
+            row.append(m);
+          }
+          const btns = el('div', { class: 'btns' });
+          const can = s.allowControls && s.reachable;
+          for (const [act, on, txt] of [['bypass', l.bypassed, 'BYPASS'], ['solo', l.solo, 'SOLO']]) {
+            const cmd = { action: act, layer: l.index, on: !on };
+            btns.append(button(armedIs(cmd) ? 'TAP AGAIN' : txt, (on ? 'on ' : '') + (act === 'bypass' ? 'byp' : 'solo') + (armedIs(cmd) ? ' armed' : ''), () => press(cmd), !can));
+          }
+          const clr = { action: 'clear-layer', layer: l.index };
+          btns.append(button(armedIs(clr) ? 'TAP AGAIN' : 'CLEAR', 'danger' + (armedIs(clr) ? ' armed' : ''), () => press(clr), !can || ci < 0));
+          row.append(btns);
+          list.append(row);
+        }
+        if (order.length > fit) list.append(el('div', { class: 'idle' }, `+${order.length - fit} more layers: see the web view`));
+        const card = $('compCard');
+        card.replaceChildren();
+        card.append(el('span', { class: 'label' }, 'COMPOSITION'), el('div', { style: 'font-size: 19px; font-weight: 700' }, c.name));
+        card.append(el('span', { class: 'label' }, 'MASTER'), el('div', { class: 'big' }, pct(c.master)));
+        card.append(el('span', { class: 'label' }, 'TEMPO'), el('div', { class: 'big' }, c.tempo ? `${Math.round(c.tempo * 10) / 10} BPM` : '–'));
+        if (!s.allowControls) card.append(el('p', { class: 'note', style: 'white-space: normal' }, 'Bypass, Solo and Clear need Allow controls in Setup.'));
+      }
+
+      function drawSetup() {
+        $('pager').hidden = true;
+        $('allowControls').checked = s.allowControls;
+        const wf = $('warn');
+        if (!wf.hasAttribute('editing')) wf.setAttribute('value', String(s.warnSeconds));
+        $('listHead').textContent = `COMPUTERS · ${s.entries.length} of 2`;
+        const list = $('pcList');
+        list.replaceChildren();
+        if (!s.entries.length) list.append(el('div', { class: 'item' }, 'None yet'));
+        for (const e of s.entries) {
+          const x = s.computers.find((y) => y.id === e.id);
+          const row = el('div', { class: 'item ' + (x?.reachable ? 'ok' : 'critical') });
+          const t = el('div', { class: 't' });
+          t.append(el('div', { class: 'n' }, x?.name || e.label || e.host), el('div', { class: 'd' }, `${x?.product || 'Resolume'} · ${e.host}:${e.port || 8080}${x?.reachable ? '' : x?.lastError ? ' · ' + x.lastError : ''}`));
+          const rm = el('rcs-button', { size: 'small', variant: 'danger' }, 'Remove');
+          rm.onclick = () => ask(`Remove ${x?.name || e.host} from this module? Nothing changes in Resolume.`, 'Remove', 'danger', () => rcs.send({ type: 'remove', id: e.id }));
+          row.append(el('span', { class: 'dot' }), t, rm);
+          list.append(row);
+        }
+      }
+
+      /** Positions arrive a few times a second; only the times and bars change. */
+      function paintTimes() {
+        if (!s?.comp) return;
+        const warn = warnAt();
+        for (const [k, e] of timeEls) {
+          const [layer, column] = k.split(':').map(Number);
+          const x = clipAt(layer, column);
+          if (!x || !x[3]) continue;
+          const left = x[3] - x[4];
+          e.bar.style.width = `${Math.min(100, (x[4] / x[3]) * 100)}%`;
+          if (e.tl) { e.tl.textContent = clock(left); e.tl.className = 'tl' + (left <= warn ? ' warn' : ''); }
+          if (e.left) { e.left.textContent = clock(left); e.left.className = 'left' + (left <= warn ? ' warn' : ''); }
+          if (e.elp) e.elp.textContent = `${clock(x[4])} of ${clock(x[3])}`;
+        }
+      }
+      function onTimes(m) {
+        if (!s?.comp || m.pc !== s.current) return;
+        for (const [layer, column, pos, dur] of m.t) {
+          const x = clipAt(layer, column);
+          if (x) { x[4] = pos; x[3] = dur; }
+        }
+        paintTimes();
+      }
+
+      $('emptySetup').onclick = () => rcs.send({ type: 'view', view: 'setup' });
+      $('clearAll').onclick = () => press({ action: 'clear-all' });
+      $('reconnect').onclick = () => rcs.send({ type: 'reconnect' });
+      $('address').addEventListener('change', (e) => {
+        if (e.detail) rcs.send({ type: 'add', host: e.detail });
+        $('address').setAttribute('value', '');
+      });
+      $('warn').addEventListener('change', (e) => rcs.send({ type: 'warn', seconds: Number(e.detail) }));
+      $('allowControls').addEventListener('change', (e) =>
+        e.detail
+          ? ask('Allow commands to Resolume? Column keys then trigger at once, and clips, Clear, Bypass and Solo after a second tap. Whatever is triggered shows on the output straight away.', 'Allow', 'danger', () => rcs.send({ type: 'allow', on: true }))
+          : rcs.send({ type: 'allow', on: false })
+      );
+      window.addEventListener('resize', () => s && draw());
+
+      await rcs.ready();
+      rcs.on('message', (m) => {
+        if (m?.type === 'snapshot') {
+          s = m;
+          draw();
+        } else if (m?.type === 'times') onTimes(m);
+        else if (m?.type === 'thumb') onThumb(m);
+      });
+      rcs.send({ type: 'hello' });
+    </script>
+  </body>
+</html>
