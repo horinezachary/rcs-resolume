@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "computers": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+          "host": { "type": "string", "minLength": 1, "maxLength": 253 },
+          "port": { "type": "integer", "minimum": 0, "maximum": 65535, "description": "Resolume's web server port. 0: 8080" },
+          "label": { "type": "string", "maxLength": 40 }
+        },
+        "required": ["id", "host"],
+        "additionalProperties": false
+      }
+    },
+    "allowControls": { "type": "boolean" },
+    "warnSeconds": { "type": "integer", "minimum": 0, "maximum": 600, "description": "Time left turns amber below this. 0: never" }
+  },
+  "additionalProperties": false
+}

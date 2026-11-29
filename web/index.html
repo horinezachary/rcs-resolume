@@ -1,0 +1,478 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { padding: 24px; }
+      @media (max-width: 640px) { body { padding: 14px; } }
+      section { display: flex; flex-direction: column; gap: 16px; max-width: 1800px; }
+      header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+      h2 { margin: 0; font-size: 22px; }
+      h3 { margin: 0; font-size: 15px; color: var(--rcs-muted); font-weight: 600; }
+      .grow { flex: 1; }
+      p, .note { margin: 0; color: var(--rcs-muted); font-size: 15px; line-height: 1.5; }
+      .card { border: 1px solid var(--rcs-border); border-radius: 14px; background: var(--rcs-surface); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+      .ok { --sev: var(--rcs-ok); } .warning { --sev: var(--rcs-warn); } .critical { --sev: var(--rcs-error); } .unknown { --sev: var(--rcs-muted); }
+      .pill { height: 28px; padding: 0 12px; border-radius: 14px; font: 700 13px var(--rcs-font); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; max-width: 100%; overflow: hidden;
+        color: var(--sev); background: color-mix(in srgb, var(--sev) 12%, transparent); border: 1px solid color-mix(in srgb, var(--sev) 40%, transparent); }
+      .dot { display: inline-block; width: 9px; height: 9px; border-radius: 5px; background: var(--sev); flex: none; }
+      .badge { font: 700 11px var(--rcs-font); letter-spacing: 0.06em; padding: 2px 7px; border-radius: 6px; border: 1px solid currentColor; white-space: nowrap; }
+      .badge.byp { color: var(--warn); } .badge.solo { color: var(--rcs-accent); }
+      input[type=text], input[type=number] { min-height: 44px; border-radius: 10px; border: 1px solid var(--rcs-border); background: var(--rcs-bg); color: var(--rcs-text);
+        padding: 0 12px; font: 16px var(--rcs-font); min-width: 0; box-sizing: border-box; }
+      input:focus { outline: 2px solid var(--rcs-accent); border-color: transparent; }
+      label.f { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--rcs-muted); }
+      table { width: 100%; border-collapse: collapse; }
+      th { text-align: left; font-size: 13px; font-weight: 600; color: var(--rcs-muted); padding: 8px; border-bottom: 1px solid var(--rcs-border); white-space: nowrap; }
+      td { padding: 7px 8px; border-bottom: 1px solid var(--rcs-border); font-size: 15px; vertical-align: middle; }
+      td.mono, .mono { font-family: var(--rcs-mono); }
+      td.mono { color: var(--rcs-muted); white-space: nowrap; }
+      .scrollx { overflow-x: auto; }
+      :root { --live: #E5484D; --warn: #F5A524; }
+      .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+      .chips button { min-height: 40px; padding: 0 14px; border-radius: 10px; font: 600 14px var(--rcs-font); color: var(--rcs-text); background: var(--rcs-surface);
+        border: 1px solid var(--rcs-border); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+      .chips button[aria-pressed=true] { border-color: var(--rcs-accent); color: var(--rcs-accent); }
+
+      /* the grid: a wide table that scrolls sideways inside its own card, never the page */
+      .gridwrap { overflow-x: auto; padding-bottom: 4px; }
+      .clips { display: grid; grid-template-columns: 150px repeat(var(--cols), 150px); gap: 6px; width: max-content; }
+      @media (max-width: 640px) { .clips { grid-template-columns: 96px repeat(var(--cols), 120px); } }
+      .colh { min-height: 36px; border-radius: 8px; border: 1px solid var(--rcs-border); background: var(--rcs-bg); color: var(--rcs-text); font: 700 13px var(--rcs-font); padding: 0 8px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; text-align: left; }
+      .colh.live { background: color-mix(in srgb, var(--live) 70%, #000); border-color: var(--live); color: #fff; }
+      .colh.part { border-color: var(--live); }
+      .colh:disabled { cursor: default; color: var(--rcs-muted); }
+      .lh { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; }
+      .lh .n { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .lh .d { display: flex; gap: 6px; flex-wrap: wrap; font: 12px var(--rcs-mono); color: var(--rcs-muted); }
+      .cell { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; border: 1px solid var(--rcs-border); background: #0B0C0E; overflow: hidden; cursor: pointer; padding: 0; color: #fff; font: inherit; }
+      .cell.none { background: transparent; border-style: dashed; cursor: default; opacity: 0.45; }
+      .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .cell .cn { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 6px 4px; font: 600 12px var(--rcs-font); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        background: linear-gradient(transparent, rgba(0,0,0,0.85)); }
+      .cell.live { border: 3px solid var(--live); }
+      .cell.pre { border: 2px dashed var(--rcs-accent); }
+      .cell .tl { position: absolute; top: 3px; right: 3px; font: 700 12px var(--rcs-mono); background: rgba(0,0,0,0.75); padding: 1px 5px; border-radius: 4px; }
+      .cell .tl.warn { color: var(--warn); }
+      .bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--live); }
+      .cell.lyoff img { opacity: 0.35; }
+
+      .now { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 16px; }
+      .np .pic { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #0B0C0E; }
+      .np .pic img { width: 100%; height: 100%; object-fit: cover; }
+      .np .ln { font-size: 14px; color: var(--rcs-muted); font-weight: 600; }
+      .np .cn { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+      .np .left { font: 800 56px/1 var(--rcs-mono); }
+      .np .left.warn { color: var(--warn); }
+      .track { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--rcs-text) 12%, transparent); overflow: hidden; }
+      .track .bar { height: 100%; border-radius: 4px; }
+      .meter { display: flex; flex-direction: column; gap: 4px; font: 13px var(--rcs-mono); color: var(--rcs-muted); min-width: 110px; }
+      .meter .track { height: 6px; }
+      .meter .bar { background: var(--rcs-accent); }
+      .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+      .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px; }
+      .big { font: 800 30px var(--rcs-mono); }
+      .setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 24px; align-items: start; }
+      .toggle { display: flex; align-items: center; gap: 14px; font-size: 16px; }
+      dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 8px 0 0; font-size: 15px; }
+      dt { color: var(--rcs-muted); }
+      dd { margin: 0; font-family: var(--rcs-mono); }
+    </style>
+  </head>
+  <body>
+    <header style="margin-bottom: 16px">
+      <span class="pill" id="state"><span class="dot"></span><span id="stateText"></span></span>
+      <div class="chips" id="pcTabs"></div>
+      <div class="grow"></div>
+      <span class="note" id="sub"></span>
+    </header>
+
+    <section id="none" hidden>
+      <div class="card"><p>No Resolume computer yet. Turn on the web server in Resolume (Preferences › Webserver, port 8080), then add the computer in Setup. The module only reads until you turn on Allow controls.</p></div>
+    </section>
+    <section id="waiting" hidden><div class="card"><p id="waitingText"></p></div></section>
+
+    <section id="page-clips" hidden>
+      <header>
+        <h2 id="compName">Clips</h2>
+        <div class="chips" id="decks"></div>
+        <div class="grow"></div>
+        <rcs-button id="clearAll" variant="danger">Clear all</rcs-button>
+      </header>
+      <p class="note" id="clipsNote"></p>
+      <div class="card gridwrap"><div class="clips" id="grid"></div></div>
+    </section>
+
+    <section id="page-playing" hidden>
+      <header><h2>Now playing</h2><span class="note" id="idle"></span></header>
+      <div class="now" id="now"></div>
+    </section>
+
+    <section id="page-layers" hidden>
+      <div class="stats" id="stats"></div>
+      <div class="card scrollx"><table><thead><tr><th>Layer</th><th>Playing</th><th>Opacity</th><th>Master</th><th></th></tr></thead><tbody id="layers"></tbody></table></div>
+    </section>
+
+    <section id="page-setup" hidden>
+      <div class="setup">
+        <div class="card">
+          <h3>Add a Resolume computer</h3>
+          <label class="f">IP address or host name<input type="text" id="host" placeholder="192.168.0.20" /></label>
+          <label class="f">Web server port (empty: 8080)<input type="number" id="port" min="1" max="65535" /></label>
+          <label class="f">Name (empty: the composition's)<input type="text" id="label" maxlength="40" /></label>
+          <rcs-button id="add" variant="primary">Add</rcs-button>
+          <p>In Resolume, turn on Preferences › Webserver. Arena and Avenue 7 have it.</p>
+        </div>
+        <div class="card">
+          <h3>Controls</h3>
+          <label class="toggle"><rcs-toggle id="allowControls" label="Allow controls"></rcs-toggle>Allow controls: columns, clips, clear, deck, bypass and solo</label>
+          <label class="f">Time left turns amber below, seconds (0: never)<input type="number" id="warn" min="0" max="600" /></label>
+          <p>A column trigger acts on one press, here and on the keys. Clips, Clear, Bypass and Solo ask first.</p>
+        </div>
+      </div>
+      <div class="card scrollx"><table><thead><tr><th>Computer</th><th>Address</th><th>Resolume</th><th>Name shown</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+      <div><rcs-button id="reconnect" size="small">Reconnect</rcs-button></div>
+      <p>Named saves hold the computer list, Allow controls and the amber time, nothing read from Resolume. Restoring one never sends anything. Resolume's web server has no login, so there is nothing secret to save.</p>
+    </section>
+
+    <rcs-dialog id="confirm">
+      <div id="confirmBody"></div>
+      <div slot="buttons">
+        <rcs-button id="no">Cancel</rcs-button>
+        <rcs-button id="yes" variant="danger">OK</rcs-button>
+      </div>
+    </rcs-dialog>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const PAGES = ['clips', 'playing', 'layers', 'setup'];
+      const LIVE = new Set([2, 4]);
+      let s = null;
+      let page = 'clips';
+      let onYes = null;
+      let timeEls = new Map();
+      /** The clip whose detail is open, so its time keeps counting. */
+      let detail = null;
+
+      function el(tag, attrs = {}, text) {
+        const e = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          if (v === true) e.setAttribute(k, '');
+          else if (v !== false && v != null) e.setAttribute(k, String(v));
+        }
+        if (text != null) e.textContent = text;
+        return e;
+      }
+      const button = (text, variant, fn, disabled) => {
+        const b = el('rcs-button', { size: 'small', variant, disabled: !!disabled }, text);
+        b.addEventListener('click', (e) => { e.stopPropagation(); if (!disabled) fn(); });
+        return b;
+      };
+      function ask(body, ok, variant, fn) {
+        const box = $('confirmBody');
+        box.replaceChildren(...(typeof body === 'string' ? [el('span', {}, body)] : body));
+        $('yes').textContent = ok;
+        $('yes').setAttribute('variant', variant);
+        $('yes').hidden = !fn;
+        $('no').textContent = fn ? 'Cancel' : 'Close';
+        onYes = fn;
+        $('confirm').show();
+      }
+      $('no').onclick = () => { detail = null; $('confirm').close(); if (s) $('allowControls').checked = s.allowControls; };
+      $('yes').onclick = () => { detail = null; $('confirm').close(); onYes?.(); };
+      const tr = (...cells) => { const r = el('tr'); r.append(...cells); return r; };
+      const td = (content, cls) => { const t = el('td', cls ? { class: cls } : {}); typeof content === 'string' ? (t.textContent = content) : t.append(content); return t; };
+      const clock = (ms) => {
+        const t = Math.ceil(Math.max(0, ms) / 1000);
+        const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = String(t % 60).padStart(2, '0');
+        return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+      };
+      const pct = (x) => (x == null ? '–' : Math.round(x * 100) + '%');
+      const warnAt = () => (s.warnSeconds > 0 ? s.warnSeconds * 1000 : -1);
+      const clipAt = (layer, column) => s.comp?.layers[layer - 1]?.clips[column - 1] || 0;
+      const control = (m) => rcs.send({ type: 'control', from: 'web', id: s.current, ...m });
+      const canControl = () => s.allowControls && s.reachable;
+
+      // ---- thumbnails ----------------------------------------------------------------------------------
+      const thumbs = new Map();
+      const asked = new Map();
+      const parts = new Map();
+      let wanted = [];
+      function picture(layer, column, clip) {
+        const k = `${s.current}:${clip[0]}:${clip[5]}`;
+        const img = el('img', { alt: '', 'data-k': k, loading: 'lazy' });
+        const url = thumbs.get(k);
+        if (url) img.src = url;
+        else if (clip[5] && !(Date.now() - (asked.get(k) ?? 0) < 8000)) {
+          asked.set(k, Date.now());
+          wanted.push([layer, column]);
+        }
+        return img;
+      }
+      function askThumbs() {
+        for (let i = 0; i < wanted.length; i += 96) rcs.send({ type: 'thumbs', pc: s.current, clips: wanted.slice(i, i + 96) });
+        wanted = [];
+      }
+      function onThumb(m) {
+        const k = `${m.pc}:${m.id}:${m.v}`;
+        const got = parts.get(k) ?? [];
+        got[m.part] = m.data;
+        if (got.filter((x) => x != null).length < m.parts) return parts.set(k, got);
+        parts.delete(k);
+        thumbs.set(k, 'data:image/png;base64,' + got.join(''));
+        if (thumbs.size > 800) thumbs.delete(thumbs.keys().next().value);
+        for (const img of document.querySelectorAll(`img[data-k="${CSS.escape(k)}"]`)) img.src = thumbs.get(k);
+      }
+
+      // ---- pages ---------------------------------------------------------------------------------------
+      function show(p) {
+        if (PAGES.includes(p)) page = p;
+        draw();
+      }
+
+      function draw() {
+        if (!s) return;
+        timeEls = new Map();
+        const pc = s.computers.find((x) => x.id === s.current);
+        const none = !s.entries.length && page !== 'setup';
+        const wait = !none && page !== 'setup' && !s.comp;
+        $('state').className = 'pill ' + (!pc ? 'unknown' : pc.reachable ? 'ok' : pc.read ? 'critical' : 'unknown');
+        $('stateText').textContent = !pc ? 'No computer' : pc.reachable ? `${pc.name}${pc.product ? ' · ' + pc.product : ''}` : `${pc.name} · ${pc.lastError || 'connecting'}`;
+        $('sub').textContent = !s.allowControls ? 'Read only: turn on Allow controls in Setup' : s.comp?.tempo ? `${Math.round(s.comp.tempo * 10) / 10} BPM` : '';
+        $('none').hidden = !none;
+        $('waiting').hidden = !wait;
+        $('waitingText').textContent = pc?.lastError ? `${pc.name} is not answering: ${pc.lastError}` : 'Reading Resolume…';
+        for (const p of PAGES) $('page-' + p).hidden = none || wait || page !== p;
+        const tabs = $('pcTabs');
+        tabs.replaceChildren();
+        if (s.computers.length > 1) {
+          for (const x of s.computers) {
+            const b = el('button', { 'aria-pressed': String(x.id === s.current), class: x.reachable ? 'ok' : 'critical' });
+            b.append(el('span', { class: 'dot' }), x.name);
+            b.onclick = () => rcs.send({ type: 'select', id: x.id });
+            tabs.append(b);
+          }
+        }
+        if (page === 'setup') drawSetup();
+        else if (!none && !wait) ({ clips: drawClips, playing: drawPlaying, layers: drawLayers })[page]();
+        askThumbs();
+      }
+
+      function clipDetail(l, column) {
+        const x = clipAt(l.index, column);
+        if (!x) return;
+        const col = s.comp.columns[column - 1];
+        const pic = el('div', { style: 'position: relative; aspect-ratio: 16/9; width: min(420px, 70vw); border-radius: 8px; overflow: hidden; background: #0B0C0E' });
+        const img = picture(l.index, column, x);
+        img.style.cssText = 'width: 100%; height: 100%; object-fit: cover';
+        pic.append(img);
+        const dl = el('dl');
+        const left = el('dd');
+        const add = (k, v) => dl.append(el('dt', {}, k), v instanceof Node ? v : el('dd', {}, v));
+        add('Clip', x[1] || 'Clip');
+        add('Layer', l.name);
+        add('Column', col?.name ?? String(column));
+        add('Length', x[3] > 0 ? clock(x[3]) : '–');
+        add(LIVE.has(x[2]) ? 'Time left' : 'State', LIVE.has(x[2]) && x[3] > 0 ? left : LIVE.has(x[2]) ? 'playing' : x[2] === 3 ? 'previewing' : 'not playing');
+        detail = { layer: l.index, column, left };
+        paintTimes();
+        askThumbs();
+        if (!canControl()) return ask([pic, dl, el('p', { style: 'margin-top: 8px' }, s.allowControls ? 'Not connected.' : 'Turn on Allow controls in Setup to trigger clips.')], '', 'primary', null);
+        ask([pic, dl, el('p', { style: 'margin-top: 8px' }, `Trigger it on ${l.name}? It shows on the output at once.`)], 'Trigger', 'danger', () => control({ action: 'clip', layer: l.index, column }));
+      }
+
+      function drawClips() {
+        const c = s.comp;
+        $('compName').textContent = c.name;
+        const decks = $('decks');
+        decks.replaceChildren();
+        if (c.decks.length > 1) {
+          for (const d of c.decks) {
+            const b = el('button', { 'aria-pressed': String(d.selected) }, d.name);
+            b.onclick = () => {
+              if (d.selected) return;
+              if (!canControl()) return ask('Selecting a deck changes what Resolume shows in its clip grid. Turn on Allow controls in Setup first.', '', 'primary', null);
+              control({ action: 'deck', deck: d.index });
+            };
+            decks.append(b);
+          }
+        }
+        $('clearAll').hidden = !s.allowControls;
+        $('clipsNote').textContent = (c.columnCount > c.columns.length ? `Showing the first ${c.columns.length} of ${c.columnCount} columns. ` : '') +
+          (canControl() ? 'A column name triggers that column at once. A clip shows its detail and asks before it triggers.' : 'Tap a clip for its detail.');
+        const grid = $('grid');
+        grid.style.setProperty('--cols', String(c.columns.length));
+        grid.replaceChildren();
+        const live = new Map();
+        for (const l of c.layers) l.clips.forEach((x, i) => x && LIVE.has(x[2]) && live.set(i + 1, (live.get(i + 1) ?? 0) + 1));
+        grid.append(el('div'));
+        for (const col of c.columns) {
+          const any = c.layers.some((l) => l.clips[col.index - 1]);
+          const b = el('button', { class: 'colh' + (col.connected ? ' live' : live.get(col.index) ? ' part' : ''), disabled: !any || !s.reachable, title: col.name }, col.name);
+          b.onclick = () => (canControl() ? control({ action: 'column', column: col.index }) : ask('Turn on Allow controls in Setup to trigger columns.', '', 'primary', null));
+          grid.append(b);
+        }
+        for (const l of [...c.layers].reverse()) {
+          const lh = el('div', { class: 'lh' });
+          const d = el('div', { class: 'd' }, pct(l.opacity ?? l.master));
+          if (l.bypassed) d.append(el('span', { class: 'badge byp' }, 'BYPASS'));
+          if (l.solo) d.append(el('span', { class: 'badge solo' }, 'SOLO'));
+          lh.append(el('div', { class: 'n' }, l.name), d);
+          grid.append(lh);
+          for (const col of c.columns) {
+            const x = l.clips[col.index - 1];
+            if (!x) {
+              grid.append(el('div', { class: 'cell none' }));
+              continue;
+            }
+            const on = LIVE.has(x[2]);
+            const b = el('button', { class: 'cell' + (on ? ' live' : x[2] === 3 ? ' pre' : '') + (l.bypassed ? ' lyoff' : ''), title: x[1] });
+            b.append(picture(l.index, col.index, x), el('span', { class: 'cn' }, x[1] || 'Clip'));
+            if (on && x[3] > 0) {
+              const tl = el('span', { class: 'tl' });
+              const bar = el('span', { class: 'bar' });
+              b.append(tl, bar);
+              timeEls.set(`${l.index}:${col.index}`, { tl, bar });
+            }
+            b.onclick = () => clipDetail(l, col.index);
+            grid.append(b);
+          }
+        }
+        paintTimes();
+      }
+
+      function drawPlaying() {
+        const c = s.comp;
+        const box = $('now');
+        box.replaceChildren();
+        const order = [...c.layers].reverse();
+        const off = [];
+        for (const l of order) {
+          const ci = l.clips.findIndex((x) => x && LIVE.has(x[2]));
+          if (ci < 0) {
+            off.push(l.name);
+            continue;
+          }
+          const x = l.clips[ci];
+          const card = el('div', { class: 'card np' });
+          const pic = el('div', { class: 'pic' });
+          pic.append(picture(l.index, ci + 1, x));
+          const left = el('div', { class: 'left' }, x[3] > 0 ? clock(x[3] - x[4]) : '–');
+          const elp = el('div', { class: 'note mono' }, x[3] > 0 ? '' : 'no length');
+          const track = el('div', { class: 'track' });
+          const bar = el('div', { class: 'bar' });
+          track.append(bar);
+          card.append(pic, el('div', { class: 'ln' }, `${l.name} · ${c.columns[ci]?.name ?? 'Column ' + (ci + 1)}${l.bypassed ? ' · BYPASSED' : ''}`), el('div', { class: 'cn' }, x[1] || 'Clip'), left, track, elp);
+          box.append(card);
+          timeEls.set(`${l.index}:${ci + 1}`, { left, elp, bar });
+        }
+        $('idle').textContent = off.length === order.length ? 'Nothing is playing on this deck.' : off.length ? `Nothing on ${off.join(', ')}` : '';
+        paintTimes();
+      }
+
+      function drawLayers() {
+        const c = s.comp;
+        const stats = $('stats');
+        stats.replaceChildren();
+        for (const [k, v] of [['Composition', c.name], ['Master', pct(c.master)], ['Tempo', c.tempo ? `${Math.round(c.tempo * 10) / 10} BPM` : '–']]) {
+          const card = el('div', { class: 'card' });
+          card.append(el('h3', {}, k), el('div', { class: k === 'Composition' ? '' : 'big', style: k === 'Composition' ? 'font-size: 20px; font-weight: 700' : '' }, v));
+          stats.append(card);
+        }
+        const body = $('layers');
+        body.replaceChildren();
+        for (const l of [...c.layers].reverse()) {
+          const ci = l.clips.findIndex((x) => x && LIVE.has(x[2]));
+          const name = el('div', { class: 'lh' });
+          const d = el('div', { class: 'd' });
+          if (l.bypassed) d.append(el('span', { class: 'badge byp' }, 'BYPASS'));
+          if (l.solo) d.append(el('span', { class: 'badge solo' }, 'SOLO'));
+          name.append(el('div', { class: 'n' }, l.name), d);
+          const meter = (v) => {
+            const m = el('div', { class: 'meter' }, pct(v));
+            const t = el('div', { class: 'track' });
+            t.append(el('div', { class: 'bar', style: `width: ${Math.round((v ?? 0) * 100)}%` }));
+            m.append(t);
+            return m;
+          };
+          const acts = el('div', { class: 'acts' });
+          const can = canControl();
+          acts.append(
+            button(l.bypassed ? 'Un-bypass' : 'Bypass', 'secondary', () => ask(`${l.bypassed ? 'Un-bypass' : 'Bypass'} ${l.name}? ${l.bypassed ? 'It shows on the output again.' : 'It goes off the output.'}`, l.bypassed ? 'Un-bypass' : 'Bypass', 'danger', () => control({ action: 'bypass', layer: l.index, on: !l.bypassed })), !can),
+            button(l.solo ? 'Unsolo' : 'Solo', 'secondary', () => ask(`${l.solo ? 'Turn off solo on' : 'Solo'} ${l.name}? ${l.solo ? 'The other layers show again.' : 'Only this layer shows on the output.'}`, l.solo ? 'Unsolo' : 'Solo', 'danger', () => control({ action: 'solo', layer: l.index, on: !l.solo })), !can),
+            button('Clear', 'danger', () => ask(`Clear ${l.name}? Its clip stops and leaves the output.`, 'Clear', 'danger', () => control({ action: 'clear-layer', layer: l.index })), !can || ci < 0)
+          );
+          body.append(tr(td(name), td(ci < 0 ? 'Nothing playing' : `▶ ${l.clips[ci][1] || 'Clip'} · ${c.columns[ci]?.name ?? ''}`), td(meter(l.opacity)), td(meter(l.master)), td(acts)));
+        }
+      }
+
+      function drawSetup() {
+        $('allowControls').checked = s.allowControls;
+        if (document.activeElement !== $('warn')) $('warn').value = String(s.warnSeconds);
+        const body = $('list');
+        if (body.contains(document.activeElement)) return; // keep a name being typed
+        body.replaceChildren();
+        if (!s.entries.length) body.append(tr(el('td', { colspan: 5 }, 'None yet')));
+        for (const e of s.entries) {
+          const x = s.computers.find((y) => y.id === e.id);
+          const p = el('span', { class: 'pill ' + (x?.reachable ? 'ok' : x?.read ? 'critical' : 'unknown') });
+          p.append(el('span', { class: 'dot' }), x?.reachable ? x.name : x?.lastError || 'Connecting');
+          const name = el('input', { type: 'text', value: e.label, placeholder: 'the composition’s', maxlength: 40 });
+          name.onchange = () => rcs.send({ type: 'edit', id: e.id, label: name.value });
+          body.append(tr(td(p), td(`${e.host}:${e.port || 8080}`, 'mono'), td(x?.product || '–'), td(name),
+            td(button('Remove', 'danger', () => ask(`Remove ${x?.name || e.host} from this module? Nothing changes in Resolume.`, 'Remove', 'danger', () => rcs.send({ type: 'remove', id: e.id }))))));
+        }
+      }
+
+      function paintTimes() {
+        if (!s?.comp) return;
+        const warn = warnAt();
+        const paint = (layer, column, e) => {
+          const x = clipAt(layer, column);
+          if (!x || !x[3]) return;
+          const left = x[3] - x[4];
+          if (e.bar) e.bar.style.width = `${Math.min(100, (x[4] / x[3]) * 100)}%`;
+          if (e.tl) { e.tl.textContent = clock(left); e.tl.className = 'tl' + (left <= warn ? ' warn' : ''); }
+          if (e.left) { e.left.textContent = clock(left); e.left.className = (e.left.tagName === 'DD' ? '' : 'left') + (left <= warn ? ' warn' : ''); }
+          if (e.elp) e.elp.textContent = `${clock(x[4])} of ${clock(x[3])}`;
+        };
+        for (const [k, e] of timeEls) paint(...k.split(':').map(Number), e);
+        if (detail) paint(detail.layer, detail.column, { left: detail.left });
+      }
+      function onTimes(m) {
+        if (!s?.comp || m.pc !== s.current) return;
+        for (const [layer, column, pos, dur] of m.t) {
+          const x = clipAt(layer, column);
+          if (x) { x[4] = pos; x[3] = dur; }
+        }
+        paintTimes();
+      }
+
+      $('clearAll').onclick = () => ask('Clear every layer? Everything playing stops and leaves the output.', 'Clear all', 'danger', () => control({ action: 'clear-all' }));
+      $('reconnect').onclick = () => rcs.send({ type: 'reconnect' });
+      $('add').onclick = () => {
+        rcs.send({ type: 'add', host: $('host').value.trim(), port: $('port').value ? Number($('port').value) : 0, label: $('label').value });
+        $('host').value = $('port').value = $('label').value = '';
+      };
+      $('warn').onchange = () => rcs.send({ type: 'warn', seconds: Number($('warn').value || 0) });
+      $('allowControls').addEventListener('change', (e) =>
+        e.detail
+          ? ask('Allow commands to Resolume? The keys and this page can then trigger columns (at once) and clips, and clear, bypass and solo layers (after asking). What is triggered shows on the output straight away.', 'Allow', 'danger', () => rcs.send({ type: 'allow', on: true }))
+          : rcs.send({ type: 'allow', on: false })
+      );
+
+      const info = await rcs.ready();
+      rcs.on('page', show);
+      rcs.on('message', (m) => {
+        if (m?.type === 'snapshot') {
+          s = m;
+          draw();
+        } else if (m?.type === 'times') onTimes(m);
+        else if (m?.type === 'thumb') onThumb(m);
+      });
+      show(info.page);
+      rcs.send({ type: 'hello' });
+    </script>
+  </body>
+</html>

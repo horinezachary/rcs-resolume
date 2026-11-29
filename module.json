@@ -1,0 +1,22 @@
+{
+  "id": "resolume",
+  "name": "Resolume Arena",
+  "version": "0.1.0",
+  "description": "Resolume columns on the keys, every clip, what is playing and its time left",
+  "icon": "assets/icon.svg",
+  "theme": { "accent": "#19A7CE", "light": { "accent": "#0B7896" } },
+  "apiVersion": 1,
+  "entry": "dist/index.js",
+  "ui": "ui",
+  "configSchema": "config.schema.json",
+  "defaults": "config.defaults.json",
+  "web": {
+    "ui": "web",
+    "pages": [
+      { "id": "clips", "label": "Clips" },
+      { "id": "playing", "label": "Now playing" },
+      { "id": "layers", "label": "Layers" },
+      { "id": "setup", "label": "Setup" }
+    ]
+  }
+}
